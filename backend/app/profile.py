@@ -1,12 +1,13 @@
 """Public, token-gated read-only stats for GitHub profile READMEs."""
 import secrets
+import time
 
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import PlainTextResponse, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import models
+from . import cards, models
 from .db import get_db
 from .security import current_user
 
@@ -84,6 +85,34 @@ def public_stats(token: str, days: int = 7, db: Session = Depends(get_db)):
     s = compute_summary(db, u.id, min(max(days, 1), 365))
     s.pop("projects")  # project names may be private
     return s
+
+
+_cache: dict = {}
+CACHE_TTL = 600
+
+
+def cached_summary(db: Session, user_id, days: int, tz: str) -> dict:
+    """Summaries scan every heartbeat in range; cache so README image fetches stay cheap."""
+    from .main import compute_summary
+    key = (str(user_id), days, tz)
+    hit = _cache.get(key)
+    if hit and time.time() - hit[0] < CACHE_TTL:
+        return hit[1]
+    s = compute_summary(db, user_id, days, tz)
+    _cache[key] = (time.time(), s)
+    return s
+
+
+@router.get("/public/{token}/card/{kind}.svg")
+def public_card(token: str, kind: str, days: int = 7, tz: str = "UTC", theme: str = "dark",
+                db: Session = Depends(get_db)):
+    if kind not in cards.CARDS:
+        raise HTTPException(404, "unknown card")
+    u = _user_by_token(db, token)
+    days = 365 if kind == "heatmap" else min(max(days, 1), 365)
+    s = cached_summary(db, u.id, days, tz)
+    svg = cards.CARDS[kind](s, days, cards.THEMES.get(theme, cards.THEMES["dark"]))
+    return Response(svg, media_type="image/svg+xml", headers={"Cache-Control": "public, max-age=3600"})
 
 
 @router.get("/public/{token}/readme.md", response_class=PlainTextResponse)

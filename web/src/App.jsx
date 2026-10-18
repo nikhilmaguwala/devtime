@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { API, api, getToken, setToken } from "./api.js";
 import Auth from "./Auth.jsx";
 import Dashboard from "./Dashboard.jsx";
+import Github from "./Github.jsx";
 
 function Setup() {
   const [keys, setKeys] = useState([]);
@@ -86,13 +87,13 @@ export default function App() {
     <div className="wrap">
       <nav>
         <span className="brand">CodeClock</span>
-        {["dashboard", "setup", "import"].map((t) => (
+        {["dashboard", "github", "setup", "import"].map((t) => (
           <button key={t} className={t === tab ? "tab on" : "tab"} onClick={() => setTab(t)}>{t}</button>
         ))}
         <button onClick={logout}>Log out</button>
       </nav>
       {tab === "dashboard" && <Dashboard />}
-      {tab === "setup" && <Setup />}
+      {tab === "github" && <Github />}`n      {tab === "setup" && <Setup />}
       {tab === "import" && <Import />}
     </div>
   );

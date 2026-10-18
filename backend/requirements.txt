@@ -9,3 +9,4 @@ pyjwt
 httpx
 ijson
 cryptography
+tzdata

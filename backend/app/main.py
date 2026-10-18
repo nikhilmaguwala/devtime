@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -169,11 +170,19 @@ def post_ai(items: list[AiIn], u=Depends(api_key_user), db: Session = Depends(ge
 
 # ---------- stats ----------
 @app.get("/stats/summary")
-def summary(days: int = 7, u=Depends(current_user), db: Session = Depends(get_db)):
-    return compute_summary(db, u.id, days)
+def summary(days: int = 7, tz: str = "UTC", u=Depends(current_user), db: Session = Depends(get_db)):
+    return compute_summary(db, u.id, days, tz)
 
 
-def compute_summary(db: Session, user_id, days: int):
+def daypart(hour: int) -> str:
+    return "Morning" if 6 <= hour < 12 else "Daytime" if 12 <= hour < 18 else "Evening" if 18 <= hour < 24 else "Night"
+
+
+def compute_summary(db: Session, user_id, days: int, tz: str = "UTC"):
+    try:
+        zone = ZoneInfo(tz)
+    except Exception:
+        zone = ZoneInfo("UTC")
     since = datetime.now(timezone.utc).timestamp() - days * 86400
     rows = db.execute(
         select(models.Heartbeat.time, models.Heartbeat.project, models.Heartbeat.language)
@@ -183,6 +192,8 @@ def compute_summary(db: Session, user_id, days: int):
     by_proj: dict = {}
     by_lang: dict = {}
     by_day: dict = {}
+    by_wd: dict = {}
+    by_dp: dict = {}
     total = 0.0
     prev = None
     for t, proj, lang in rows:
@@ -191,8 +202,13 @@ def compute_summary(db: Session, user_id, days: int):
             total += d
             by_proj[proj or "unknown"] = by_proj.get(proj or "unknown", 0) + d
             by_lang[lang or "unknown"] = by_lang.get(lang or "unknown", 0) + d
-            day = datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%d")
+            local = datetime.fromtimestamp(t, zone)
+            day = local.strftime("%Y-%m-%d")
             by_day[day] = by_day.get(day, 0) + d
+            wd = local.strftime("%A")
+            by_wd[wd] = by_wd.get(wd, 0) + d
+            dp = daypart(local.hour)
+            by_dp[dp] = by_dp.get(dp, 0) + d
         prev = t
     ai = db.execute(
         select(models.AiUsage.model, func.sum(models.AiUsage.input_tokens), func.sum(models.AiUsage.output_tokens))
@@ -204,5 +220,7 @@ def compute_summary(db: Session, user_id, days: int):
         "projects": by_proj,
         "languages": by_lang,
         "days": by_day,
+        "weekdays": by_wd,
+        "dayparts": by_dp,
         "ai": [{"model": m, "input": int(i or 0), "output": int(o or 0)} for m, i, o in ai],
     }
