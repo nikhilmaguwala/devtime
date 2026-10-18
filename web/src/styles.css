@@ -21,8 +21,29 @@ input { background: var(--bg); color: var(--text); border: 1px solid var(--line)
 .big { font-size: 36px; font-weight: 700; }
 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 @media (max-width: 700px) { .grid { grid-template-columns: 1fr; } }
-.auth { max-width: 360px; margin: 80px auto; }
-.auth input { margin-bottom: 10px; }
+.authpage { min-height: 100vh; display: grid; grid-template-columns: 1.1fr 1fr; }
+@media (max-width: 800px) { .authpage { grid-template-columns: 1fr; } .hero { display: none; } }
+.hero { padding: 56px; display: flex; flex-direction: column; justify-content: center; gap: 8px;
+  background: radial-gradient(900px 500px at 10% 0%, #1d2b52 0%, transparent 60%), linear-gradient(160deg, #121a33, #0b0e17); border-right: 1px solid var(--line); }
+.hero .logo { font-weight: 700; font-size: 20px; display: flex; align-items: center; gap: 10px; margin-bottom: 40px; }
+.dot { width: 14px; height: 14px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 18px var(--accent); }
+.hero h1 { font-size: 40px; line-height: 1.15; margin: 0 0 12px; }
+.hero p { color: var(--muted); max-width: 420px; font-size: 16px; }
+.hero ul { color: #c4cad6; padding-left: 18px; line-height: 2; }
+.panel { display: flex; align-items: center; justify-content: center; padding: 24px; }
+.authform { width: 100%; max-width: 380px; }
+.authform h2 { font-size: 26px; margin: 0 0 4px; }
+.authform label { display: block; margin: 16px 0 0; font-weight: 600; font-size: 13px; }
+.authform input { margin-top: 6px; padding: 11px 12px; font-weight: 400; }
+.authform input:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: transparent; }
+.pw { position: relative; display: block; }
+.pw input { padding-right: 44px; }
+.eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); margin-top: 3px; background: none; border: 0; color: var(--muted); padding: 8px; display: flex; }
+.eye:hover { color: var(--text); }
+.alert { background: #3a1a1f; border: 1px solid #6b2a33; color: #ffb4bc; padding: 10px 12px; border-radius: 8px; margin-top: 16px; }
+.big-btn { width: 100%; margin-top: 20px; padding: 12px; font-size: 15px; font-weight: 600; }
+.switch { text-align: center; margin-top: 20px; color: var(--muted); }
+.switch a { color: var(--accent); text-decoration: none; font-weight: 600; }
 .err { color: #ff8a8a; margin: 8px 0; }
 .muted { color: var(--muted); }
 .row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }

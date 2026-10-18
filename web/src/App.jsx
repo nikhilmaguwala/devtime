@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { API, api, getToken, setToken } from "./api.js";
+import Auth from "./Auth.jsx";
 
 const fmt = (s) => {
   const h = Math.floor(s / 3600);
@@ -7,36 +8,6 @@ const fmt = (s) => {
   return h ? `${h}h ${m}m` : `${m}m`;
 };
 const fmtN = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "k" : String(n));
-
-function Auth({ onDone }) {
-  const [mode, setMode] = useState("login");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [err, setErr] = useState("");
-  const submit = async (e) => {
-    e.preventDefault();
-    setErr("");
-    try {
-      const r = await api(`/auth/${mode}`, { method: "POST", body: { email, password } });
-      setToken(r.token);
-      onDone();
-    } catch (e) {
-      setErr(e.message);
-    }
-  };
-  return (
-    <form className="card auth" onSubmit={submit}>
-      <h2>DevTime</h2>
-      <input placeholder="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-      <input placeholder="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} />
-      {err && <div className="err">{err}</div>}
-      <button className="primary" style={{ width: "100%" }}>{mode === "login" ? "Log in" : "Create account"}</button>
-      <p className="muted" style={{ cursor: "pointer" }} onClick={() => setMode(mode === "login" ? "register" : "login")}>
-        {mode === "login" ? "No account? Register" : "Have an account? Log in"}
-      </p>
-    </form>
-  );
-}
 
 function Bars({ title, data, format = fmt }) {
   const entries = Object.entries(data).sort((a, b) => b[1] - a[1]).slice(0, 10);
@@ -183,7 +154,7 @@ export default function App() {
   return (
     <div className="wrap">
       <nav>
-        <span className="brand">DevTime</span>
+        <span className="brand">CodeClock</span>
         {["dashboard", "setup", "import"].map((t) => (
           <button key={t} className={t === tab ? "tab on" : "tab"} onClick={() => setTab(t)}>{t}</button>
         ))}

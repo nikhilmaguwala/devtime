@@ -34,7 +34,8 @@ async def lifespan(app):
 
 
 app = FastAPI(title="DevTime", lifespan=lifespan)
-app.add_middleware(CORSMiddleware, allow_origins=[o.strip() for o in settings.cors_origins.split(",")], allow_methods=["*"], allow_headers=["*"])
+app.add_middleware(CORSMiddleware, allow_origins=[o.strip() for o in settings.cors_origins.split(",")],
+    allow_origin_regex=settings.cors_origin_regex, allow_methods=["*"], allow_headers=["*"])
 
 
 from .profile import router as profile_router  # noqa: E402

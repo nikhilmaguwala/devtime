@@ -6,6 +6,7 @@ class Settings(BaseSettings):
     database_url: str
     jwt_secret: str = "dev"
     cors_origins: str = "*"  # comma-separated, e.g. https://devtime.vercel.app
+    cors_origin_regex: str = r"https://[a-z0-9-]+\.vercel\.app"  # vercel prod + preview URLs
 
     @property
     def sqlalchemy_url(self) -> str:
