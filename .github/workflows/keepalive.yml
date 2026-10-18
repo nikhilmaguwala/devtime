@@ -1,0 +1,14 @@
+name: Keep Render awake
+# Render free sleeps after 15 min idle. Ping every 14 min, daytime only.
+# Cron is UTC: 06-21 UTC = 08:00-23:59 CEST (summer) / 07:00-22:59 CET (winter).
+# 64 runs/day * 30 days ~ 1900 min, under the 2000 free min/month of a private repo.
+on:
+  schedule:
+    - cron: "*/14 6-21 * * *"
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: curl -fsS --retry 3 --retry-delay 10 --max-time 60 https://devtime-api-rxc1.onrender.com/health
