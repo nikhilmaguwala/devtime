@@ -1,0 +1,27 @@
+name: DevTime profile stats
+description: Update your profile README with coding time and AI token usage from DevTime
+inputs:
+  api_url:
+    description: DevTime backend base URL
+    required: true
+  token:
+    description: Public share token (Dashboard > Setup > Profile)
+    required: true
+  readme:
+    default: README.md
+  days:
+    default: "7"
+  projects:
+    description: Show project names (they may be private)
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - shell: bash
+      run: >
+        python "${{ github.action_path }}/update_readme.py"
+        --url "${{ inputs.api_url }}" --token "${{ inputs.token }}"
+        --readme "${{ inputs.readme }}" --days "${{ inputs.days }}" --projects "${{ inputs.projects }}"

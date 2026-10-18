@@ -1,0 +1,11 @@
+fastapi
+uvicorn[standard]
+sqlalchemy>=2
+psycopg[binary]>=3.2
+pydantic-settings
+pydantic[email]
+bcrypt
+pyjwt
+httpx
+ijson
+cryptography

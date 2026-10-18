@@ -1,0 +1,207 @@
+from contextlib import asynccontextmanager
+from datetime import datetime, timezone
+
+from fastapi import Depends, FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, EmailStr
+from sqlalchemy import func, select
+from sqlalchemy import text
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.orm import Session
+
+from . import importer, models
+from .config import settings
+from .db import Base, engine, get_db
+from .ingest import HB, store_heartbeats
+from .security import (api_key_user, check_pw, current_user, hash_pw, make_jwt,
+                       new_api_key, sha)
+
+TIMEOUT = 15 * 60  # wakatime default: gaps longer than this are not counted
+
+
+@asynccontextmanager
+async def lifespan(app):
+    Base.metadata.create_all(engine)  # TODO: alembic
+    with engine.begin() as conn:  # stopgap until alembic: columns added after first release
+        for col in ("start_date varchar(10)", "mode varchar(8) DEFAULT 'dump'", "dump_id varchar(64)",
+                    "progress integer DEFAULT 0", "wakatime_key_enc varchar(512)"):
+            conn.execute(text(f"ALTER TABLE import_jobs ADD COLUMN IF NOT EXISTS {col}"))
+        conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS public_token varchar(64) UNIQUE"))
+        conn.execute(text("ALTER TABLE ai_usage ADD COLUMN IF NOT EXISTS ext_id varchar(128)"))
+        conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS uq_ai_ext ON ai_usage (user_id, ext_id)"))
+    importer.resume_all()
+    yield
+
+
+app = FastAPI(title="DevTime", lifespan=lifespan)
+app.add_middleware(CORSMiddleware, allow_origins=[o.strip() for o in settings.cors_origins.split(",")], allow_methods=["*"], allow_headers=["*"])
+
+
+from .profile import router as profile_router  # noqa: E402
+
+app.include_router(profile_router)
+
+
+@app.get("/health")
+def health():
+    return {"ok": True}
+
+
+# ---------- auth ----------
+class Cred(BaseModel):
+    email: EmailStr
+    password: str
+
+
+@app.post("/auth/register")
+def register(c: Cred, db: Session = Depends(get_db)):
+    if db.scalar(select(models.User).where(models.User.email == c.email.lower())):
+        raise HTTPException(409, "email taken")
+    u = models.User(email=c.email.lower(), password_hash=hash_pw(c.password))
+    db.add(u)
+    db.commit()
+    return {"token": make_jwt(u.id)}
+
+
+@app.post("/auth/login")
+def login(c: Cred, db: Session = Depends(get_db)):
+    u = db.scalar(select(models.User).where(models.User.email == c.email.lower()))
+    if not u or not check_pw(c.password, u.password_hash):
+        raise HTTPException(401, "bad credentials")
+    return {"token": make_jwt(u.id)}
+
+
+# ---------- api keys ----------
+@app.post("/keys")
+def create_key(name: str = "default", u=Depends(current_user), db: Session = Depends(get_db)):
+    key = new_api_key()
+    db.add(models.ApiKey(user_id=u.id, key_hash=sha(key), prefix=key[:10], name=name))
+    db.commit()
+    return {"key": key, "note": "shown once"}
+
+
+@app.get("/keys")
+def list_keys(u=Depends(current_user), db: Session = Depends(get_db)):
+    rows = db.scalars(select(models.ApiKey).where(models.ApiKey.user_id == u.id)).all()
+    return [{"id": r.id, "name": r.name, "prefix": r.prefix, "last_used_at": r.last_used_at} for r in rows]
+
+
+# ---------- heartbeats (wakatime-compatible) ----------
+@app.post("/api/v1/users/current/heartbeats", status_code=201)
+def post_heartbeat(h: HB, u=Depends(api_key_user), db: Session = Depends(get_db)):
+    store_heartbeats(db, u.id, [h])
+    return {"data": {"entity": h.entity, "time": h.time}}
+
+
+@app.post("/api/v1/users/current/heartbeats.bulk", status_code=201)
+def post_bulk(hs: list[HB], u=Depends(api_key_user), db: Session = Depends(get_db)):
+    store_heartbeats(db, u.id, hs)
+    return {"responses": [[{}, 201] for _ in hs]}
+
+
+# ---------- wakatime import ----------
+class ImportIn(BaseModel):
+    api_key: str
+
+
+def _job_out(j: models.ImportJob):
+    return {"id": j.id, "status": j.status, "mode": j.mode, "imported": j.imported,
+            "cursor": j.cursor, "start_date": j.start_date, "end_date": j.end_date,
+            "dump_percent": j.progress, "error": j.error, "created_at": j.created_at}
+
+
+@app.post("/import/wakatime", status_code=202)
+def start_import(body: ImportIn, u=Depends(current_user), db: Session = Depends(get_db)):
+    active = db.scalar(select(models.ImportJob).where(
+        models.ImportJob.user_id == u.id, models.ImportJob.status.in_(["pending", "running"])))
+    if active:
+        raise HTTPException(409, "import already running")
+    try:
+        profile = importer.fetch_profile(body.api_key)
+    except Exception:
+        raise HTTPException(400, "wakatime rejected key")
+    start = (profile.get("created_at") or "2012-01-01")[:10]
+    job = models.ImportJob(user_id=u.id, status="pending", mode="dump", cursor=start, start_date=start,
+                           end_date=datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+                           wakatime_key_enc=importer.encrypt(body.api_key))
+    db.add(job)
+    db.commit()
+    importer.start(job.id)
+    return _job_out(job)
+
+
+@app.get("/import/status")
+def import_status(u=Depends(current_user), db: Session = Depends(get_db)):
+    rows = db.scalars(select(models.ImportJob).where(models.ImportJob.user_id == u.id)
+                      .order_by(models.ImportJob.created_at.desc()).limit(5)).all()
+    return [_job_out(j) for j in rows]
+
+
+# ---------- AI usage ----------
+class AiIn(BaseModel):
+    time: float
+    provider: str
+    model: str
+    tool: str | None = None
+    project: str | None = None
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cache_tokens: int = 0
+    ext_id: str | None = None
+
+
+@app.post("/api/v1/ai-usage", status_code=201)
+def post_ai(items: list[AiIn], u=Depends(api_key_user), db: Session = Depends(get_db)):
+    keyed = {i.ext_id: i for i in items if i.ext_id}  # last wins within a batch
+    plain = [i for i in items if not i.ext_id]
+    if keyed:
+        stmt = pg_insert(models.AiUsage).values(
+            [dict(user_id=u.id, **i.model_dump()) for i in keyed.values()])
+        stmt = stmt.on_conflict_do_update(
+            index_elements=["user_id", "ext_id"],
+            set_={c: stmt.excluded[c] for c in ("time", "model", "input_tokens", "output_tokens", "cache_tokens")})
+        db.execute(stmt)
+    db.add_all([models.AiUsage(user_id=u.id, **i.model_dump()) for i in plain])
+    db.commit()
+    return {"count": len(items)}
+
+
+# ---------- stats ----------
+@app.get("/stats/summary")
+def summary(days: int = 7, u=Depends(current_user), db: Session = Depends(get_db)):
+    return compute_summary(db, u.id, days)
+
+
+def compute_summary(db: Session, user_id, days: int):
+    since = datetime.now(timezone.utc).timestamp() - days * 86400
+    rows = db.execute(
+        select(models.Heartbeat.time, models.Heartbeat.project, models.Heartbeat.language)
+        .where(models.Heartbeat.user_id == user_id, models.Heartbeat.time >= since)
+        .order_by(models.Heartbeat.time)
+    ).all()
+    by_proj: dict = {}
+    by_lang: dict = {}
+    by_day: dict = {}
+    total = 0.0
+    prev = None
+    for t, proj, lang in rows:
+        if prev is not None:
+            d = min(t - prev, TIMEOUT)
+            total += d
+            by_proj[proj or "unknown"] = by_proj.get(proj or "unknown", 0) + d
+            by_lang[lang or "unknown"] = by_lang.get(lang or "unknown", 0) + d
+            day = datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%d")
+            by_day[day] = by_day.get(day, 0) + d
+        prev = t
+    ai = db.execute(
+        select(models.AiUsage.model, func.sum(models.AiUsage.input_tokens), func.sum(models.AiUsage.output_tokens))
+        .where(models.AiUsage.user_id == user_id, models.AiUsage.time >= since)
+        .group_by(models.AiUsage.model)
+    ).all()
+    return {
+        "total_seconds": total,
+        "projects": by_proj,
+        "languages": by_lang,
+        "days": by_day,
+        "ai": [{"model": m, "input": int(i or 0), "output": int(o or 0)} for m, i, o in ai],
+    }

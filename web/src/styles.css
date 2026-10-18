@@ -1,0 +1,35 @@
+:root {
+  --bg: #0f1115;
+  --card: #181b22;
+  --line: #262a33;
+  --text: #e6e8ec;
+  --muted: #8b93a1;
+  --accent: #6ea8fe;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, sans-serif; }
+.wrap { max-width: 1000px; margin: 0 auto; padding: 16px; }
+nav { display: flex; gap: 8px; align-items: center; margin-bottom: 20px; }
+nav .brand { font-weight: 700; margin-right: auto; font-size: 18px; }
+button, .tab { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; cursor: pointer; font: inherit; }
+button.primary, .tab.on { background: var(--accent); color: #0b1220; border-color: var(--accent); }
+button:disabled { opacity: .5; cursor: default; }
+input { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 8px; font: inherit; width: 100%; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+.card h3 { margin: 0 0 12px; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.big { font-size: 36px; font-weight: 700; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 700px) { .grid { grid-template-columns: 1fr; } }
+.auth { max-width: 360px; margin: 80px auto; }
+.auth input { margin-bottom: 10px; }
+.err { color: #ff8a8a; margin: 8px 0; }
+.muted { color: var(--muted); }
+.row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+.row .name { width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .bar { flex: 1; background: var(--bg); border-radius: 4px; height: 10px; }
+.row .bar i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
+.row .val { width: 70px; text-align: right; color: var(--muted); }
+.days { display: flex; align-items: flex-end; gap: 2px; height: 140px; }
+.days i { flex: 1; background: var(--accent); min-height: 1px; border-radius: 2px 2px 0 0; }
+pre { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 10px; overflow-x: auto; }
