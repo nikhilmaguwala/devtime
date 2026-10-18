@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { API, api } from "./api.js";
 import { Btn, CopyBtn, Loading, Spinner } from "./ui.jsx";
+import workflowTemplate from "./codeclock.workflow.yml?raw";
 
 const CARDS = [
   ["heatmap", "Coding activity", "Contribution-style heatmap, always the last year"],
@@ -9,6 +10,34 @@ const CARDS = [
   ["weekdays", "Most productive day", "Time per weekday"],
   ["languages", "Languages", "Your top languages"],
 ];
+
+const pad = (n) => String(n).padStart(2, "0");
+const today = () => new Date().toISOString().slice(0, 10).replaceAll("-", "");
+
+// UTC offset in minutes for an IANA zone at a given date (DST aware)
+function utcOffsetMin(tz, date) {
+  const name = new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "longOffset" })
+    .formatToParts(date).find((p) => p.type === "timeZoneName")?.value || "GMT";
+  const m = name.match(/GMT([+-])(\d{1,2}):?(\d{2})?/);
+  return m ? (m[1] === "-" ? -1 : 1) * (parseInt(m[2], 10) * 60 + parseInt(m[3] || "0", 10)) : 0;
+}
+
+// GitHub cron is UTC: schedule both the winter and the summer UTC time, the workflow gate picks the right one
+function buildWorkflow(tz, hour) {
+  const year = new Date().getFullYear();
+  const offsets = [new Date(Date.UTC(year, 0, 15)), new Date(Date.UTC(year, 6, 15))].map((d) => utcOffsetMin(tz, d));
+  const crons = [...new Set(offsets.map((off) => {
+    const utc = (((hour * 60 - off) % 1440) + 1440) % 1440;
+    return `${utc % 60} ${Math.floor(utc / 60)} * * *`;
+  }))];
+  return workflowTemplate
+    .replace("@@CRONS@@", crons.map((c) => `    - cron: "${c}"`).join("\n"))
+    .replaceAll("@@TZ@@", tz)
+    .replaceAll("@@HH@@", pad(hour))
+    .replaceAll("@@TIME@@", `${pad(hour)}:00`);
+}
+
+const validTz = (tz) => { try { new Intl.DateTimeFormat("en-US", { timeZone: tz }); return true; } catch { return false; } };
 
 function PreviewImg({ src, alt }) {
   const [state, setState] = useState("loading");
@@ -28,6 +57,7 @@ export default function Github() {
   const [days, setDays] = useState(0);
   const [tz, setTz] = useState(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
   const [busy, setBusy] = useState(false);
+  const [hour, setHour] = useState(2);
 
   useEffect(() => { api("/profile/token").then((r) => setToken(r.token)).catch(() => setToken(null)); }, []);
 
@@ -42,10 +72,14 @@ export default function Github() {
     setToken(null);
   };
 
-  const url = (kind) => `${API}/public/${token}/card/${kind}.svg?days=${days}&tz=${encodeURIComponent(tz)}&theme=${theme}`;
+  const url = (kind, th = theme) => `${API}/public/${token}/card/${kind}.svg?days=${days}&tz=${encodeURIComponent(tz)}&theme=${th}&v=${today()}`;
+  const picture = (kind, alt) =>
+    `<p><picture><source media="(prefers-color-scheme: dark)" srcset="${url(kind, "dark")}"><img src="${url(kind, "light")}" alt="${alt}" /></picture></p>`;
   const section = useMemo(() => token
-    ? `<h2>Here is My Stats..</h2>\n\n` + CARDS.map(([k, , ]) => `<p><img src="${url(k)}" alt="DevTime ${k}" /></p>`).join("\n")
-    : "", [token, theme, days, tz]); // eslint-disable-line
+    ? `<h2>Here is My Stats..</h2>\n\n` + CARDS.map(([k, alt]) => picture(k, alt)).join("\n")
+    : "", [token, days, tz]); // eslint-disable-line
+  const tzOk = validTz(tz);
+  const workflow = useMemo(() => (tzOk ? buildWorkflow(tz, hour) : ""), [tz, hour, tzOk]);
 
   if (token === undefined) return <Loading hint="First load can take up to 30 seconds if the server was asleep.">Loading your links…</Loading>;
 
@@ -82,7 +116,7 @@ export default function Github() {
 
           <div className="card">
             <div className="cardhead"><h3>Whole section for your README</h3><CopyBtn primary label="Copy section" text={section} /></div>
-            <p className="muted">Paste this into <code>github.com/&lt;you&gt;/&lt;you&gt;/README.md</code>. Five charts, one paste.</p>
+            <p className="muted">Paste this into <code>github.com/&lt;you&gt;/&lt;you&gt;/README.md</code>. Five charts, one paste. It follows GitHub's dark or light theme.</p>
           </div>
 
           {CARDS.map(([kind, title, desc]) => (
@@ -100,6 +134,31 @@ export default function Github() {
               </div>
             </div>
           ))}
+
+          <div className="card">
+            <h3>Refresh daily at a time you pick</h3>
+            <p className="muted">
+              Optional. GitHub keeps chart images for a few hours. A small scheduled workflow in your profile repo refreshes them once a day and wakes this server first, so the charts are always current and never broken.
+            </p>
+            <div className="opts two">
+              <label>Time of day
+                <select value={hour} onChange={(e) => setHour(+e.target.value)}>
+                  {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{pad(h)}:00</option>)}
+                </select>
+              </label>
+              <label>Time zone (from the options above)
+                <input value={tz} readOnly />
+              </label>
+            </div>
+            {!tzOk && <div className="alert">That time zone is not valid. Use a name like Europe/Berlin or America/New_York.</div>}
+            <ol className="steps">
+              <li>Paste the section above into your README first. The workflow only touches the chart links in it.</li>
+              <li>In your profile repo (<code>github.com/&lt;you&gt;/&lt;you&gt;</code>) click <b>Add file → Create new file</b>.</li>
+              <li>Name it <code>.github/workflows/codeclock.yml</code> and paste the workflow: <CopyBtn primary label="Copy workflow" text={workflow} /></li>
+              <li>Commit it, open the <b>Actions</b> tab, choose <b>CodeClock refresh</b> and press <b>Run workflow</b> once to test.</li>
+            </ol>
+            {tzOk && <pre className="yml">{workflow}</pre>}
+          </div>
 
           <div className="card">
             <h3>Link security</h3>

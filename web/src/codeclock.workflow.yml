@@ -1,0 +1,50 @@
+name: CodeClock refresh
+
+# Refreshes your CodeClock charts every day at @@TIME@@ (@@TZ@@).
+# GitHub cron runs on UTC. The schedule below covers summer and winter time,
+# and the first step lets only the run that lands on @@HH@@:xx @@TZ@@ continue.
+on:
+  schedule:
+@@CRONS@@
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Only at @@HH@@:xx @@TZ@@
+        id: gate
+        run: |
+          hour=$(TZ=@@TZ@@ date +%H)
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$hour" != "@@HH@@" ]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.run == 'true'
+
+      - name: Wake the API and warm the charts
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          grep -oE 'https://[^"]*/card/[a-z]+\.svg[^"#]*' README.md | sort -u | while read -r url; do
+            curl -fsS --retry 5 --retry-delay 15 --retry-all-errors --max-time 90 -o /dev/null "$url"
+          done
+
+      - name: Bump cache buster so GitHub refetches the images
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          today=$(TZ=@@TZ@@ date +%Y%m%d)
+          sed -i -E "s/(\/card\/[a-z]+\.svg[^\"#]*&v=)[0-9]{8}/\1${today}/g" README.md
+
+      - name: Commit
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          git config user.name "codeclock-bot"
+          git config user.email "codeclock-bot@users.noreply.github.com"
+          git add README.md
+          git diff --cached --quiet || (git commit -m "Refresh CodeClock stats" && git push)

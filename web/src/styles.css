@@ -133,3 +133,6 @@ button .spinner { margin-right: 8px; border-color: rgba(11,18,32,.25); border-to
 @keyframes shimmer { 0% { background-position: 100% 50%; } 100% { background-position: 0 50%; } }
 
 .imgload { display: flex; align-items: center; gap: 10px; color: var(--muted); padding: 28px 8px; min-height: 90px; }
+
+.opts.two { grid-template-columns: 1fr 1fr; margin: 12px 0; }
+.yml { max-height: 260px; overflow: auto; font-size: 12px; }
