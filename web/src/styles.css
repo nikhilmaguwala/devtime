@@ -108,3 +108,8 @@ select { background: var(--bg); color: var(--text); border: 1px solid var(--line
 .snippet pre { margin: 0; padding-right: 70px; white-space: pre-wrap; word-break: break-all; font-size: 12px; max-height: 180px; overflow: auto; }
 .copy { position: absolute; top: 6px; right: 6px; padding: 3px 10px; font-size: 12px; }
 .tabs2 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-top: 6px; }
+
+.urlbox { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; color: var(--muted); }
+.btnrow { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.steps { padding-left: 20px; line-height: 2.2; }
+.copyabs { position: absolute; top: 6px; right: 6px; }

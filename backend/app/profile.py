@@ -33,20 +33,47 @@ def _bars(data: dict, total: float, limit: int, width: int = 25) -> str:
     return "\n".join(out)
 
 
-def render_markdown(s: dict, days: int, show_projects: bool) -> str:
-    total = s["total_seconds"]
+DAYPART_EMOJI = {"Morning": "🌞", "Daytime": "🌆", "Evening": "🌃", "Night": "🌙"}
+
+
+def _named_bars(data: dict, order: list[str], emoji: dict | None = None) -> str:
+    total = sum(data.get(k, 0) for k in order) or 1
+    lines = []
+    for k in order:
+        v = data.get(k, 0)
+        pct = v / total * 100
+        fill = round(pct / 100 * 25)
+        label = f"{emoji[k]} {k}" if emoji else k
+        lines.append(f"{label:<14}{_dur(v):<19}{'█' * fill}{'░' * (25 - fill)}   {pct:05.2f} %")
+    return "\n".join(lines)
+
+
+def render_markdown(s: dict, days: int, show_projects: bool, tz: str = "UTC") -> str:
+    """Text section in the style of waka-readme-stats (time of day, weekday, languages)."""
+    from datetime import datetime, timezone
+    span = "all time" if days <= 0 else f"last {days} days"
+    dp_order = ["Morning", "Daytime", "Evening", "Night"]
+    wd_order = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+    top_dp = max(dp_order, key=lambda k: s["dayparts"].get(k, 0))
+    top_wd = max(wd_order, key=lambda k: s["weekdays"].get(k, 0))
+    bird = {"Morning": "an Early 🐤", "Night": "a Night 🦉"}.get(top_dp, f"a {top_dp} 🐦")
     langs = {k: v for k, v in s["languages"].items() if k != "unknown"}
-    parts = [f"**Last {days} days** · total coding time: **{_dur(total)}**", ""]
-    if langs:
-        parts += ["Languages", "```text", _bars(langs, sum(langs.values()), 6), "```", ""]
+    parts = [
+        f"**I'm {bird}** ({span})", "", "```text", _named_bars(s["dayparts"], dp_order, DAYPART_EMOJI), "```",
+        f"📅 **I'm Most Productive on {top_wd}**", "", "```text", _named_bars(s["weekdays"], wd_order), "```",
+        "", f"📊 **I Spent My Time On** ({span}: {_dur(s['total_seconds'])})", "", "```text",
+        f"🕑︎ Time Zone: {tz}", "",
+        _bars(langs, sum(langs.values()), 8) if langs else "No data yet", "```",
+    ]
     if show_projects:
-        parts += ["Projects", "```text", _bars(s["projects"], total, 6), "```", ""]
+        parts += ["", "💼 **Projects**", "", "```text", _bars(s["projects"], s["total_seconds"], 6), "```"]
     ai = s["ai"]
     if ai:
-        parts += ["AI usage (tokens)", "```text"]
+        parts += ["", "🤖 **AI Usage (tokens)**", "", "```text"]
         for a in sorted(ai, key=lambda a: -(a["input"] + a["output"]))[:5]:
             parts.append(f"{a['model'][:28]:<28} {_n(a['input']):>7} in {_n(a['output']):>7} out")
         parts.append("```")
+    parts += ["", f" Last Updated on {datetime.now(timezone.utc).strftime('%d/%m/%Y %H:%M:%S')} UTC"]
     return "\n".join(parts) + "\n"
 
 
@@ -79,12 +106,16 @@ def _user_by_token(db: Session, token: str) -> models.User:
 
 
 @router.get("/public/{token}/stats")
-def public_stats(token: str, days: int = 7, db: Session = Depends(get_db)):
+def public_stats(token: str, days: int = 0, tz: str = "UTC", db: Session = Depends(get_db)):
     from .main import compute_summary
     u = _user_by_token(db, token)
-    s = compute_summary(db, u.id, min(max(days, 1), 365))
+    s = cached_summary(db, u.id, clamp_days(days), tz)
     s.pop("projects")  # project names may be private
     return s
+
+
+def clamp_days(days: int) -> int:
+    return 0 if days <= 0 else min(days, 3650)  # 0 = all time
 
 
 _cache: dict = {}
@@ -104,20 +135,20 @@ def cached_summary(db: Session, user_id, days: int, tz: str) -> dict:
 
 
 @router.get("/public/{token}/card/{kind}.svg")
-def public_card(token: str, kind: str, days: int = 7, tz: str = "UTC", theme: str = "dark",
+def public_card(token: str, kind: str, days: int = 0, tz: str = "UTC", theme: str = "dark",
                 db: Session = Depends(get_db)):
     if kind not in cards.CARDS:
         raise HTTPException(404, "unknown card")
     u = _user_by_token(db, token)
-    days = 365 if kind == "heatmap" else min(max(days, 1), 365)
+    days = 365 if kind == "heatmap" else clamp_days(days)
     s = cached_summary(db, u.id, days, tz)
     svg = cards.CARDS[kind](s, days, cards.THEMES.get(theme, cards.THEMES["dark"]))
-    return Response(svg, media_type="image/svg+xml", headers={"Cache-Control": "public, max-age=3600"})
+    return Response(svg, media_type="image/svg+xml", headers={"Cache-Control": "public, max-age=21600"})
 
 
 @router.get("/public/{token}/readme.md", response_class=PlainTextResponse)
-def public_readme(token: str, days: int = 7, projects: bool = False, db: Session = Depends(get_db)):
-    from .main import compute_summary
+def public_readme(token: str, days: int = 0, projects: bool = False, tz: str = "UTC",
+                  db: Session = Depends(get_db)):
     u = _user_by_token(db, token)
-    days = min(max(days, 1), 365)
-    return render_markdown(compute_summary(db, u.id, days), days, projects)
+    days = clamp_days(days)
+    return render_markdown(cached_summary(db, u.id, days, tz), days, projects, tz)

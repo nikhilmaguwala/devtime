@@ -2,66 +2,89 @@ import { useEffect, useMemo, useState } from "react";
 import { API, api } from "./api.js";
 
 const CARDS = [
-  ["heatmap", "Coding activity", "Contribution-style heatmap for the last year"],
-  ["summary", "Summary", "Total coding time and AI tokens"],
-  ["dayparts", "Early bird or night owl", "Morning, daytime, evening, night split"],
+  ["heatmap", "Coding activity", "Contribution-style heatmap, always the last year"],
+  ["summary", "Coding stats", "Total coding time and AI tokens"],
+  ["dayparts", "Early bird or night owl", "Morning, daytime, evening and night split"],
   ["weekdays", "Most productive day", "Time per weekday"],
-  ["languages", "Languages", "Top languages in the selected range"],
+  ["languages", "Languages", "Your top languages"],
 ];
 
-function Copy({ text }) {
+function CopyBtn({ text, label = "Copy", primary }) {
   const [done, setDone] = useState(false);
-  return (
-    <button className="copy" onClick={() => { navigator.clipboard.writeText(text); setDone(true); setTimeout(() => setDone(false), 1500); }}>
-      {done ? "Copied" : "Copy"}
-    </button>
-  );
+  const go = () => {
+    navigator.clipboard.writeText(text);
+    setDone(true);
+    setTimeout(() => setDone(false), 1500);
+  };
+  return <button className={primary ? "primary" : ""} onClick={go}>{done ? "Copied" : label}</button>;
 }
 
-function Snippet({ text }) {
-  return (
-    <div className="snippet">
-      <pre>{text}</pre>
-      <Copy text={text} />
-    </div>
-  );
-}
+const workflow = (apiUrl, tz) => `name: DevTime stats
+on:
+  schedule:
+    - cron: "17 3 * * *" # daily
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: nikhilmaguwala/devtime/github-action@main
+        with:
+          api_url: ${apiUrl}
+          token: \${{ secrets.DEVTIME_TOKEN }}
+          tz: ${tz}
+          start: "<!--START_SECTION:devtime-->"
+          end: "<!--END_SECTION:devtime-->"
+      - run: |
+          git config user.name "devtime-bot"
+          git config user.email "devtime-bot@users.noreply.github.com"
+          git add README.md
+          git diff --cached --quiet || (git commit -m "update devtime stats" && git push)
+`;
 
 export default function Github() {
   const [token, setToken] = useState(undefined);
   const [theme, setTheme] = useState("dark");
-  const [days, setDays] = useState(7);
+  const [days, setDays] = useState(0);
   const [tz, setTz] = useState(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => { api("/profile/token").then((r) => setToken(r.token)).catch(() => setToken(null)); }, []);
 
-  const make = async () => { setBusy(true); try { setToken((await api("/profile/token", { method: "POST" })).token); } finally { setBusy(false); } };
+  const make = async () => {
+    if (token && !confirm("Rotating invalidates the old links. Every README using them breaks until you paste the new ones. Continue?")) return;
+    setBusy(true);
+    try { setToken((await api("/profile/token", { method: "POST" })).token); } finally { setBusy(false); }
+  };
   const revoke = async () => {
-    if (!confirm("Revoke the link? Every README using it will show broken images until you paste the new one.")) return;
+    if (!confirm("Revoke the link? Every README using it will show broken images.")) return;
     await api("/profile/token", { method: "DELETE" });
     setToken(null);
   };
 
   const url = (kind) => `${API}/public/${token}/card/${kind}.svg?days=${days}&tz=${encodeURIComponent(tz)}&theme=${theme}`;
-  const md = (kind, alt) => `![${alt}](${url(kind)})`;
-  const all = useMemo(
-    () => token ? CARDS.map(([k, alt]) => md(k, alt)).join("\n\n") : "",
-    [token, theme, days, tz] // eslint-disable-line
-  );
+  const section = useMemo(() => token
+    ? `<h2>Here is My Stats..</h2>\n\n` + CARDS.map(([k, , ]) => `<p><img src="${url(k)}" alt="DevTime ${k}" /></p>`).join("\n")
+    : "", [token, theme, days, tz]); // eslint-disable-line
 
   if (token === undefined) return <p className="muted">Loading…</p>;
 
   return (
     <>
       <div className="pagehead">
-        <div><h1>GitHub profile</h1><p className="muted">Paste these images into your profile README (github.com/&lt;you&gt;/&lt;you&gt;). They update by themselves.</p></div>
+        <div>
+          <h1>GitHub profile</h1>
+          <p className="muted">Copy a link, paste it into your profile README. The images refresh by themselves, no setup.</p>
+        </div>
       </div>
 
       {!token ? (
         <div className="card">
           <h3>Create your share link</h3>
-          <p className="muted">This makes a private, read-only link. Anyone who has it can see these charts, never your project names or account. You can revoke it any time.</p>
+          <p className="muted">This makes a private, read-only link. Anyone who has it can see these charts, never your project names or login. You can revoke it any time.</p>
           <button className="primary" disabled={busy} onClick={make}>{busy ? "Creating…" : "Create links"}</button>
         </div>
       ) : (
@@ -70,9 +93,9 @@ export default function Github() {
             <label>Theme
               <select value={theme} onChange={(e) => setTheme(e.target.value)}><option value="dark">Dark</option><option value="light">Light</option></select>
             </label>
-            <label>Range for summary, languages
+            <label>Period
               <select value={days} onChange={(e) => setDays(+e.target.value)}>
-                <option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option><option value={365}>Last year</option>
+                <option value={0}>All time</option><option value={365}>Last year</option><option value={90}>Last 90 days</option><option value={30}>Last 30 days</option><option value={7}>Last 7 days</option>
               </select>
             </label>
             <label>Time zone
@@ -81,40 +104,44 @@ export default function Github() {
           </div>
 
           <div className="card">
-            <div className="cardhead"><h3>Everything in one go</h3><Copy text={all} /></div>
-            <p className="muted">Markdown for all five cards. Paste into your README.</p>
-            <Snippet text={all} />
+            <div className="cardhead"><h3>Whole section for your README</h3><CopyBtn primary label="Copy section" text={section} /></div>
+            <p className="muted">Paste this into <code>github.com/&lt;you&gt;/&lt;you&gt;/README.md</code>. Five charts, one paste.</p>
           </div>
 
           {CARDS.map(([kind, title, desc]) => (
             <div className="card" key={kind}>
-              <h3>{title}</h3>
+              <div className="cardhead"><h3>{title}</h3></div>
               <p className="muted">{desc}</p>
               <div className="preview" style={{ background: theme === "light" ? "#fff" : "#0d1117" }}>
                 <img src={url(kind)} alt={title} loading="lazy" />
               </div>
-              <div className="tabs2"><span>Markdown</span></div>
-              <Snippet text={md(kind, title)} />
-              <div className="tabs2"><span>HTML</span></div>
-              <Snippet text={`<img src="${url(kind)}" alt="${title}" />`} />
-              <div className="tabs2"><span>Direct link</span></div>
-              <Snippet text={url(kind)} />
+              <input className="urlbox" readOnly value={url(kind)} onFocus={(e) => e.target.select()} />
+              <div className="btnrow">
+                <CopyBtn primary label="Copy URL" text={url(kind)} />
+                <CopyBtn label="Copy Markdown" text={`![${title}](${url(kind)})`} />
+                <CopyBtn label="Copy HTML" text={`<img src="${url(kind)}" alt="${title}" />`} />
+              </div>
             </div>
           ))}
 
           <div className="card">
-            <h3>Text version (GitHub Action)</h3>
-            <p className="muted">Prefer plain text like waka-readme-stats? The repo includes a scheduled Action that rewrites a README section. Add this to your README and use <code>github-action/example-workflow.yml</code>:</p>
-            <Snippet text={"<!--DEVTIME:START-->\n<!--DEVTIME:END-->"} />
-            <p className="muted">Secret <code>DEVTIME_TOKEN</code>:</p>
-            <Snippet text={token} />
+            <h3>Text version, updated daily</h3>
+            <p className="muted">
+              Want text blocks like waka-readme-stats instead of images? Add a scheduled GitHub Action to your profile repo. It rewrites the part of your README between
+              these two lines once a day.
+            </p>
+            <div className="snippet"><pre>{"<!--START_SECTION:devtime-->\n<!--END_SECTION:devtime-->"}</pre><span className="copyabs"><CopyBtn label="Copy" text={"<!--START_SECTION:devtime-->\n<!--END_SECTION:devtime-->"} /></span></div>
+            <ol className="muted steps">
+              <li>Repo <b>nikhilmaguwala/nikhilmaguwala</b> → Settings → Secrets and variables → Actions → new secret <code>DEVTIME_TOKEN</code> with this value: <CopyBtn label="Copy token" text={token} /></li>
+              <li>Create <code>.github/workflows/devtime.yml</code> with this file: <CopyBtn label="Copy workflow" text={workflow(API, tz)} /></li>
+              <li>Run it once from the Actions tab. After that it runs daily.</li>
+            </ol>
           </div>
 
           <div className="card">
             <h3>Link security</h3>
             <p className="muted">The token is inside every link, so treat the links like a password you share on purpose. Rotate it if it leaks, then paste the new links.</p>
-            <button onClick={make} disabled={busy}>Rotate link</button>{" "}
-            <button onClick={revoke}>Revoke</button>
+            <div className="btnrow"><button onClick={make} disabled={busy}>Rotate link</button><button onClick={revoke}>Revoke</button></div>
           </div>
         </>
       )}

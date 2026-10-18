@@ -183,7 +183,7 @@ def compute_summary(db: Session, user_id, days: int, tz: str = "UTC"):
         zone = ZoneInfo(tz)
     except Exception:
         zone = ZoneInfo("UTC")
-    since = datetime.now(timezone.utc).timestamp() - days * 86400
+    since = 0 if days <= 0 else datetime.now(timezone.utc).timestamp() - days * 86400  # days<=0: all time
     rows = db.execute(
         select(models.Heartbeat.time, models.Heartbeat.project, models.Heartbeat.language)
         .where(models.Heartbeat.user_id == user_id, models.Heartbeat.time >= since)

@@ -10,7 +10,14 @@ inputs:
   readme:
     default: README.md
   days:
-    default: "7"
+    description: Range in days, 0 = all time
+    default: "0"
+  tz:
+    default: UTC
+  start:
+    default: "<!--DEVTIME:START-->"
+  end:
+    default: "<!--DEVTIME:END-->"
   projects:
     description: Show project names (they may be private)
     default: "false"
@@ -24,4 +31,4 @@ runs:
       run: >
         python "${{ github.action_path }}/update_readme.py"
         --url "${{ inputs.api_url }}" --token "${{ inputs.token }}"
-        --readme "${{ inputs.readme }}" --days "${{ inputs.days }}" --projects "${{ inputs.projects }}"
+        --readme "${{ inputs.readme }}" --days "${{ inputs.days }}" --projects "${{ inputs.projects }}" --tz "${{ inputs.tz }}" --start "${{ inputs.start }}" --end "${{ inputs.end }}"

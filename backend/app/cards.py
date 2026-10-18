@@ -48,30 +48,34 @@ def bar_rows(rows: list[tuple[str, float, str]], th: dict, y0: int = 56) -> tupl
     return "".join(out), y
 
 
+def span(days: int) -> str:
+    return "all time" if days <= 0 else f"last {days} days"
+
+
 def languages(s: dict, days: int, th: dict) -> str:
     langs = sorted(((k, v) for k, v in s["languages"].items() if k != "unknown"), key=lambda kv: -kv[1])[:6]
     rows = [(k, v, dur(v)) for k, v in langs] or [("No data", 1, "")]
     body, y = bar_rows(rows, th)
-    return frame(f"Languages, last {days} days", body, y + 14, th)
+    return frame(f"Languages, {span(days)}", body, y + 14, th)
 
 
-def dayparts(s: dict, th: dict) -> str:
+def dayparts(s: dict, days: int, th: dict) -> str:
     d = s["dayparts"]
     order = ["Morning", "Daytime", "Evening", "Night"]
     rows = [(k, d.get(k, 0), dur(d.get(k, 0))) for k in order]
     body, y = bar_rows(rows, th)
     top = max(order, key=lambda k: d.get(k, 0))
     title = {"Morning": "I'm an Early Bird", "Night": "I'm a Night Owl"}.get(top, f"I code mostly in the {top.lower()}")
-    return frame(title, body, y + 14, th)
+    return frame(f"{title} ({span(days)})", body, y + 14, th)
 
 
-def weekdays(s: dict, th: dict) -> str:
+def weekdays(s: dict, days: int, th: dict) -> str:
     d = s["weekdays"]
     order = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
     rows = [(k, d.get(k, 0), dur(d.get(k, 0))) for k in order]
     body, y = bar_rows(rows, th)
     top = max(order, key=lambda k: d.get(k, 0))
-    return frame(f"I'm Most Productive on {top}", body, y + 14, th)
+    return frame(f"I'm Most Productive on {top} ({span(days)})", body, y + 14, th)
 
 
 def summary(s: dict, days: int, th: dict) -> str:
@@ -84,7 +88,7 @@ def summary(s: dict, days: int, th: dict) -> str:
         f'<text x="270" y="66" font-size="26" font-weight="700" fill="{th["accent"]}">{n(ai_in + ai_out)}</text>'
         f'<text x="270" y="86" font-size="11" fill="{th["muted"]}">AI tokens · {n(ai_in)} in, {n(ai_out)} out</text>'
     )
-    return frame(f"Last {days} days", body, 108, th)
+    return frame(f"Coding stats, {span(days)}", body, 108, th)
 
 
 def heatmap(s: dict, th: dict, weeks: int = 53) -> str:
@@ -130,8 +134,8 @@ def heatmap(s: dict, th: dict, weeks: int = 53) -> str:
 
 CARDS = {
     "languages": lambda s, days, th: languages(s, days, th),
-    "dayparts": lambda s, days, th: dayparts(s, th),
-    "weekdays": lambda s, days, th: weekdays(s, th),
+    "dayparts": lambda s, days, th: dayparts(s, days, th),
+    "weekdays": lambda s, days, th: weekdays(s, days, th),
     "summary": lambda s, days, th: summary(s, days, th),
     "heatmap": lambda s, days, th: heatmap(s, th),
 }

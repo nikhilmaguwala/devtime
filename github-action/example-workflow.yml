@@ -1,10 +1,10 @@
 # Put in <your-username>/<your-username>/.github/workflows/devtime.yml
-# Secrets: DEVTIME_TOKEN. Variable: DEVTIME_API_URL.
-# README needs:  <!--DEVTIME:START-->  <!--DEVTIME:END-->
+# Repo secret DEVTIME_TOKEN (Dashboard > GitHub page). Repo variable DEVTIME_API_URL.
+# README needs the two marker comments below around the section to refresh.
 name: DevTime stats
 on:
   schedule:
-    - cron: "0 */6 * * *"
+    - cron: "17 3 * * *" # daily
   workflow_dispatch:
 permissions:
   contents: write
@@ -13,10 +13,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: <owner>/devtime/github-action@main
+      - uses: nikhilmaguwala/devtime/github-action@main
         with:
           api_url: ${{ vars.DEVTIME_API_URL }}
           token: ${{ secrets.DEVTIME_TOKEN }}
+          tz: Europe/Berlin
+          start: "<!--START_SECTION:devtime-->"
+          end: "<!--END_SECTION:devtime-->"
       - run: |
           git config user.name "devtime-bot"
           git config user.email "devtime-bot@users.noreply.github.com"
