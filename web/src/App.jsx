@@ -1,76 +1,7 @@
 import { useEffect, useState } from "react";
 import { API, api, getToken, setToken } from "./api.js";
 import Auth from "./Auth.jsx";
-
-const fmt = (s) => {
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  return h ? `${h}h ${m}m` : `${m}m`;
-};
-const fmtN = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "k" : String(n));
-
-function Bars({ title, data, format = fmt }) {
-  const entries = Object.entries(data).sort((a, b) => b[1] - a[1]).slice(0, 10);
-  const max = entries[0]?.[1] || 1;
-  return (
-    <div className="card">
-      <h3>{title}</h3>
-      {entries.length === 0 && <div className="muted">No data</div>}
-      {entries.map(([k, v]) => (
-        <div className="row" key={k}>
-          <span className="name" title={k}>{k}</span>
-          <span className="bar"><i style={{ width: `${(v / max) * 100}%` }} /></span>
-          <span className="val">{format(v)}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function Dashboard() {
-  const [days, setDays] = useState(7);
-  const [s, setS] = useState(null);
-  const [err, setErr] = useState("");
-  useEffect(() => {
-    setS(null);
-    api(`/stats/summary?days=${days}`).then(setS).catch((e) => setErr(e.message));
-  }, [days]);
-  const perDay = s ? Object.entries(s.days).sort() : [];
-  const maxDay = Math.max(1, ...perDay.map((d) => d[1]));
-  return (
-    <>
-      <div className="row">
-        {[7, 30, 90, 365].map((d) => (
-          <button key={d} className={d === days ? "tab on" : "tab"} onClick={() => setDays(d)}>{d}d</button>
-        ))}
-      </div>
-      {err && <div className="err">{err}</div>}
-      {!s && !err && <p className="muted">Loading…</p>}
-      {s && (
-        <>
-          <div className="grid">
-            <div className="card"><h3>Total coding time</h3><div className="big">{fmt(s.total_seconds)}</div></div>
-            <div className="card">
-              <h3>AI tokens</h3>
-              <div className="big">{fmtN(s.ai.reduce((a, x) => a + x.input + x.output, 0))}</div>
-              {s.ai.map((x) => <div key={x.model} className="muted">{x.model}: {fmtN(x.input)} in / {fmtN(x.output)} out</div>)}
-            </div>
-          </div>
-          <div className="card">
-            <h3>Per day</h3>
-            <div className="days">
-              {perDay.map(([d, v]) => <i key={d} title={`${d}: ${fmt(v)}`} style={{ height: `${(v / maxDay) * 100}%` }} />)}
-            </div>
-          </div>
-          <div className="grid">
-            <Bars title="Projects" data={s.projects} />
-            <Bars title="Languages" data={s.languages} />
-          </div>
-        </>
-      )}
-    </>
-  );
-}
+import Dashboard from "./Dashboard.jsx";
 
 function Setup() {
   const [keys, setKeys] = useState([]);
