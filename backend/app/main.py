@@ -194,6 +194,8 @@ def compute_summary(db: Session, user_id, days: int, tz: str = "UTC"):
     by_day: dict = {}
     by_wd: dict = {}
     by_dp: dict = {}
+    n_wd: dict = {}  # heartbeat counts, used by the portfolio payload
+    n_dp: dict = {}
     total = 0.0
     prev = None
     for t, proj, lang in rows:
@@ -209,6 +211,8 @@ def compute_summary(db: Session, user_id, days: int, tz: str = "UTC"):
             by_wd[wd] = by_wd.get(wd, 0) + d
             dp = daypart(local.hour)
             by_dp[dp] = by_dp.get(dp, 0) + d
+            n_wd[wd] = n_wd.get(wd, 0) + 1
+            n_dp[dp] = n_dp.get(dp, 0) + 1
         prev = t
     ai = db.execute(
         select(models.AiUsage.model, func.sum(models.AiUsage.input_tokens), func.sum(models.AiUsage.output_tokens))
@@ -222,5 +226,7 @@ def compute_summary(db: Session, user_id, days: int, tz: str = "UTC"):
         "days": by_day,
         "weekdays": by_wd,
         "dayparts": by_dp,
+        "weekdays_count": n_wd,
+        "dayparts_count": n_dp,
         "ai": [{"model": m, "input": int(i or 0), "output": int(o or 0)} for m, i, o in ai],
     }

@@ -10,32 +10,6 @@ const CARDS = [
   ["languages", "Languages", "Your top languages"],
 ];
 
-const workflow = (apiUrl, tz) => `name: DevTime stats
-on:
-  schedule:
-    - cron: "17 3 * * *" # daily
-  workflow_dispatch:
-permissions:
-  contents: write
-jobs:
-  update:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: nikhilmaguwala/devtime/github-action@main
-        with:
-          api_url: ${apiUrl}
-          token: \${{ secrets.DEVTIME_TOKEN }}
-          tz: ${tz}
-          start: "<!--START_SECTION:devtime-->"
-          end: "<!--END_SECTION:devtime-->"
-      - run: |
-          git config user.name "devtime-bot"
-          git config user.email "devtime-bot@users.noreply.github.com"
-          git add README.md
-          git diff --cached --quiet || (git commit -m "update devtime stats" && git push)
-`;
-
 function PreviewImg({ src, alt }) {
   const [state, setState] = useState("loading");
   useEffect(() => setState("loading"), [src]);
@@ -126,20 +100,6 @@ export default function Github() {
               </div>
             </div>
           ))}
-
-          <div className="card">
-            <h3>Text version, updated daily</h3>
-            <p className="muted">
-              Want text blocks like waka-readme-stats instead of images? Add a scheduled GitHub Action to your profile repo. It rewrites the part of your README between
-              these two lines once a day.
-            </p>
-            <div className="snippet"><pre>{"<!--START_SECTION:devtime-->\n<!--END_SECTION:devtime-->"}</pre><span className="copyabs"><CopyBtn label="Copy" text={"<!--START_SECTION:devtime-->\n<!--END_SECTION:devtime-->"} /></span></div>
-            <ol className="muted steps">
-              <li>Repo <b>nikhilmaguwala/nikhilmaguwala</b> → Settings → Secrets and variables → Actions → new secret <code>DEVTIME_TOKEN</code> with this value: <CopyBtn label="Copy token" text={token} /></li>
-              <li>Create <code>.github/workflows/devtime.yml</code> with this file: <CopyBtn label="Copy workflow" text={workflow(API, tz)} /></li>
-              <li>Run it once from the Actions tab. After that it runs daily.</li>
-            </ol>
-          </div>
 
           <div className="card">
             <h3>Link security</h3>

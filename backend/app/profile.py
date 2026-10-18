@@ -152,3 +152,28 @@ def public_readme(token: str, days: int = 0, projects: bool = False, tz: str = "
     u = _user_by_token(db, token)
     days = clamp_days(days)
     return render_markdown(cached_summary(db, u.id, days, tz), days, projects, tz)
+
+
+@router.get("/public/{token}/portfolio.json")
+def public_portfolio(token: str, tz: str = "UTC", db: Session = Depends(get_db)):
+    """All-time payload for nikhil-portfolio-ai /api/stats/ingest (field names follow its schema)."""
+    from datetime import datetime, timezone
+    u = _user_by_token(db, token)
+    s = cached_summary(db, u.id, 0, tz)
+    dp_order = ["Morning", "Daytime", "Evening", "Night"]
+    wd_order = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+    dp, wd = s["dayparts_count"], s["weekdays_count"]
+    tot_dp, tot_wd = sum(dp.values()) or 1, sum(wd.values()) or 1
+    night = max(dp_order, key=lambda k: dp.get(k, 0)) == "Night"
+    return {
+        "productivity_label": "night_owl" if night else "early_bird",
+        "productivity_text": "I'm a Night 🦉" if night else "I'm an Early 🐤",
+        "timezone": tz,
+        "most_productive_day": max(wd_order, key=lambda k: wd.get(k, 0)),
+        "total_commits": sum(dp.values()),
+        "commits_by_time": [{"label": k, "emoji": DAYPART_EMOJI[k], "commits": dp.get(k, 0),
+                             "percent": round(dp.get(k, 0) / tot_dp * 100, 2)} for k in dp_order],
+        "commits_by_day": [{"label": k, "commits": wd.get(k, 0),
+                            "percent": round(wd.get(k, 0) / tot_wd * 100, 2)} for k in wd_order],
+        "source_updated_at": datetime.now(timezone.utc).isoformat(),
+    }
