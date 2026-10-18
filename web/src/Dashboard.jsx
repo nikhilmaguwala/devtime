@@ -25,6 +25,23 @@ function fillDays(days, n) {
   return out;
 }
 
+// chart series: daily up to 100 days, weekly buckets beyond; range 0 = all time
+function chartSeries(days, range) {
+  let n = range;
+  if (range === 0) {
+    const first = Object.keys(days).sort()[0];
+    n = first ? Math.max(30, Math.round((Date.now() - new Date(first + "T00:00:00Z")) / 864e5) + 1) : 30;
+  }
+  const daily = fillDays(days, n);
+  if (n <= 100) return { daily, chart: daily.map(([d, v]) => [d, v, false]) };
+  const chart = [];
+  for (let i = 0; i < daily.length; i += 7) {
+    const chunk = daily.slice(i, i + 7);
+    chart.push([chunk[0][0], chunk.reduce((a, c) => a + c[1], 0), true]);
+  }
+  return { daily, chart };
+}
+
 function Stat({ label, value, sub }) {
   return (
     <div className="card stat">
@@ -43,8 +60,8 @@ function BarChart({ data }) {
   return (
     <div className="card">
       <div className="cardhead">
-        <h3>Coding time per day</h3>
-        <span className="hint">{h ? `${dayLabel(h[0])}: ${fmt(h[1])}` : "Hover a bar"}</span>
+        <h3>Coding time per {data[0]?.[2] ? "week" : "day"}</h3>
+        <span className="hint">{h ? `${h[2] ? "Week of " : ""}${dayLabel(h[0])}: ${fmt(h[1])}` : "Hover a bar"}</span>
       </div>
       <div className="chart">
         <div className="yaxis">{ticks.map((t, i) => <span key={i}>{fmt(t)}</span>)}</div>
@@ -153,8 +170,8 @@ export default function Dashboard() {
   }, [range]);
   useEffect(() => { api("/stats/summary?days=365").then(setYear).catch(() => {}); }, []);
 
-  const data = useMemo(() => (s ? fillDays(s.days, range) : []), [s, range]);
-  const active = data.filter((d) => d[1] > 0);
+  const { daily, chart: data } = useMemo(() => (s ? chartSeries(s.days, range) : { daily: [], chart: [] }), [s, range]);
+  const active = daily.filter((d) => d[1] > 0);
   const best = active.reduce((a, d) => (d[1] > (a?.[1] || 0) ? d : a), null);
   const aiIn = s?.ai.reduce((a, x) => a + x.input, 0) || 0;
   const aiOut = s?.ai.reduce((a, x) => a + x.output, 0) || 0;
@@ -166,7 +183,7 @@ export default function Dashboard() {
       <div className="pagehead">
         <div><h1>{greet}</h1><p className="muted">Here is your coding activity.</p></div>
         <div className="pills">
-          {[[7, "7 days"], [30, "30 days"], [90, "90 days"], [365, "1 year"]].map(([d, l]) => (
+          {[[7, "7 days"], [30, "30 days"], [90, "90 days"], [365, "1 year"], [0, "All time"]].map(([d, l]) => (
             <button key={d} className={d === range ? "tab on" : "tab"} onClick={() => setRange(d)}>{l}</button>
           ))}
         </div>
