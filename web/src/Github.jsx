@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { API, api } from "./api.js";
+import { Btn, CopyBtn, Loading, Spinner } from "./ui.jsx";
 
 const CARDS = [
   ["heatmap", "Coding activity", "Contribution-style heatmap, always the last year"],
@@ -8,16 +9,6 @@ const CARDS = [
   ["weekdays", "Most productive day", "Time per weekday"],
   ["languages", "Languages", "Your top languages"],
 ];
-
-function CopyBtn({ text, label = "Copy", primary }) {
-  const [done, setDone] = useState(false);
-  const go = () => {
-    navigator.clipboard.writeText(text);
-    setDone(true);
-    setTimeout(() => setDone(false), 1500);
-  };
-  return <button className={primary ? "primary" : ""} onClick={go}>{done ? "Copied" : label}</button>;
-}
 
 const workflow = (apiUrl, tz) => `name: DevTime stats
 on:
@@ -45,6 +36,18 @@ jobs:
           git diff --cached --quiet || (git commit -m "update devtime stats" && git push)
 `;
 
+function PreviewImg({ src, alt }) {
+  const [state, setState] = useState("loading");
+  useEffect(() => setState("loading"), [src]);
+  return (
+    <div className="imgwrap">
+      {state === "loading" && <div className="imgload"><Spinner size={22} /><span>Rendering chart…</span></div>}
+      {state === "error" && <div className="imgload">Could not load. The server may be waking up, reload in a moment.</div>}
+      <img src={src} alt={alt} onLoad={() => setState("ok")} onError={() => setState("error")} style={{ display: state === "ok" ? "block" : "none" }} />
+    </div>
+  );
+}
+
 export default function Github() {
   const [token, setToken] = useState(undefined);
   const [theme, setTheme] = useState("dark");
@@ -70,7 +73,7 @@ export default function Github() {
     ? `<h2>Here is My Stats..</h2>\n\n` + CARDS.map(([k, , ]) => `<p><img src="${url(k)}" alt="DevTime ${k}" /></p>`).join("\n")
     : "", [token, theme, days, tz]); // eslint-disable-line
 
-  if (token === undefined) return <p className="muted">Loading…</p>;
+  if (token === undefined) return <Loading hint="First load can take up to 30 seconds if the server was asleep.">Loading your links…</Loading>;
 
   return (
     <>
@@ -85,7 +88,7 @@ export default function Github() {
         <div className="card">
           <h3>Create your share link</h3>
           <p className="muted">This makes a private, read-only link. Anyone who has it can see these charts, never your project names or login. You can revoke it any time.</p>
-          <button className="primary" disabled={busy} onClick={make}>{busy ? "Creating…" : "Create links"}</button>
+          <Btn className="primary" busy={busy} onClick={make}>Create links</Btn>
         </div>
       ) : (
         <>
@@ -113,7 +116,7 @@ export default function Github() {
               <div className="cardhead"><h3>{title}</h3></div>
               <p className="muted">{desc}</p>
               <div className="preview" style={{ background: theme === "light" ? "#fff" : "#0d1117" }}>
-                <img src={url(kind)} alt={title} loading="lazy" />
+                <PreviewImg src={url(kind)} alt={title} />
               </div>
               <input className="urlbox" readOnly value={url(kind)} onFocus={(e) => e.target.select()} />
               <div className="btnrow">

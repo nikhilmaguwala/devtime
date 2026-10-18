@@ -113,3 +113,23 @@ select { background: var(--bg); color: var(--text); border: 1px solid var(--line
 .btnrow { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .steps { padding-left: 20px; line-height: 2.2; }
 .copyabs { position: absolute; top: 6px; right: 6px; }
+
+/* ---- spinner, loading, nav icons ---- */
+@keyframes spin { to { transform: rotate(360deg); } }
+.spinner { display: inline-block; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin .7s linear infinite; vertical-align: middle; }
+.spinner.sm { width: 11px; height: 11px; }
+button .spinner { margin-right: 8px; border-color: rgba(11,18,32,.25); border-top-color: currentColor; }
+.loading { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 48px 0; color: var(--muted); }
+.small { font-size: 12px; }
+.navbtn { display: inline-flex; align-items: center; gap: 7px; }
+@media (max-width: 640px) { .navbtn .lbl { display: none; } nav { gap: 6px; } }
+.notice { margin-top: 14px; padding: 12px; border: 1px dashed var(--accent); border-radius: 8px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.notice code { word-break: break-all; }
+.badge { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 2px 10px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); text-transform: capitalize; }
+.badge.done { color: #34d399; border-color: #1c5b45; }
+.badge.failed { color: #ff8a8a; border-color: #6b2a33; }
+.badge.running, .badge.pending { color: var(--accent); border-color: #274a80; }
+.skeleton { background: linear-gradient(90deg, var(--card) 25%, #20242d 37%, var(--card) 63%); background-size: 400% 100%; animation: shimmer 1.4s ease infinite; border-radius: 10px; }
+@keyframes shimmer { 0% { background-position: 100% 50%; } 100% { background-position: 0 50%; } }
+
+.imgload { display: flex; align-items: center; gap: 10px; color: var(--muted); padding: 28px 8px; min-height: 90px; }

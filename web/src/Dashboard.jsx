@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "./api.js";
+import { Loading } from "./ui.jsx";
 
 const COLORS = ["#6ea8fe", "#a78bfa", "#34d399", "#fbbf24", "#f472b6", "#22d3ee", "#fb923c"];
 
@@ -171,7 +172,7 @@ export default function Dashboard() {
         </div>
       </div>
       {err && <div className="alert">{err}</div>}
-      {!s && !err && <p className="muted">Loading your stats. The first load can take 30 seconds if the server was asleep.</p>}
+      {!s && !err && <Loading hint="First load can take up to 30 seconds if the server was asleep.">Loading your stats…</Loading>}
       {s && (
         <>
           <div className="stats">
