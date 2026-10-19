@@ -1,5 +1,6 @@
 """Public, token-gated read-only stats for GitHub profile READMEs."""
 import secrets
+import threading
 import time
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -119,16 +120,35 @@ def clamp_days(days: int) -> int:
 
 
 _cache: dict = {}
-CACHE_TTL = 600
+_refreshing: set = set()
+FRESH_TTL = 900  # serve as is
+STALE_TTL = 86400  # serve instantly, refresh in the background
+
+
+def _refresh(key, user_id, days: int, tz: str):
+    from .db import SessionLocal
+    from .main import compute_summary
+    try:
+        with SessionLocal() as db:
+            _cache[key] = (time.time(), compute_summary(db, user_id, days, tz))
+    finally:
+        _refreshing.discard(key)
 
 
 def cached_summary(db: Session, user_id, days: int, tz: str) -> dict:
-    """Summaries scan every heartbeat in range; cache so README image fetches stay cheap."""
+    """README images must answer in a few seconds or GitHub drops them: stale-while-revalidate."""
     from .main import compute_summary
     key = (str(user_id), days, tz)
     hit = _cache.get(key)
-    if hit and time.time() - hit[0] < CACHE_TTL:
-        return hit[1]
+    if hit:
+        age = time.time() - hit[0]
+        if age < FRESH_TTL:
+            return hit[1]
+        if age < STALE_TTL:
+            if key not in _refreshing:
+                _refreshing.add(key)
+                threading.Thread(target=_refresh, args=(key, user_id, days, tz), daemon=True).start()
+            return hit[1]
     s = compute_summary(db, user_id, days, tz)
     _cache[key] = (time.time(), s)
     return s
