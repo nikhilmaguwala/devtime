@@ -27,14 +27,13 @@ function buildWorkflow(tz, hour) {
   const year = new Date().getFullYear();
   const offsets = [new Date(Date.UTC(year, 0, 15)), new Date(Date.UTC(year, 6, 15))].map((d) => utcOffsetMin(tz, d));
   const crons = [...new Set(offsets.map((off) => {
-    const utc = (((hour * 60 - off) % 1440) + 1440) % 1440;
+    const utc = (((hour * 60 + 17 - off) % 1440) + 1440) % 1440; // :17, off the busy top of the hour
     return `${utc % 60} ${Math.floor(utc / 60)} * * *`;
   }))];
   return workflowTemplate
     .replace("@@CRONS@@", crons.map((c) => `    - cron: "${c}"`).join("\n"))
     .replaceAll("@@TZ@@", tz)
-    .replaceAll("@@HH@@", pad(hour))
-    .replaceAll("@@TIME@@", `${pad(hour)}:00`);
+    .replaceAll("@@HH@@", pad(hour));
 }
 
 const validTz = (tz) => { try { new Intl.DateTimeFormat("en-US", { timeZone: tz }); return true; } catch { return false; } };
@@ -138,7 +137,7 @@ export default function Github() {
           <div className="card">
             <h3>Refresh daily at a time you pick</h3>
             <p className="muted">
-              Optional. GitHub keeps chart images for a few hours. A small scheduled workflow in your profile repo refreshes them once a day and wakes this server first, so the charts are always current and never broken.
+              Optional. GitHub keeps chart images for a few hours. A small scheduled workflow in your profile repo refreshes them once a day and wakes this server first, so the charts are always current and never broken. GitHub often starts scheduled runs late, so it runs a little after the hour you pick, and the extra runs that do nothing are normal.
             </p>
             <div className="opts two">
               <label>Time of day

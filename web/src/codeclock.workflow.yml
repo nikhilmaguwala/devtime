@@ -1,8 +1,9 @@
 name: CodeClock refresh
 
-# Refreshes your CodeClock charts every day at @@TIME@@ (@@TZ@@).
-# GitHub cron runs on UTC. The schedule below covers summer and winter time,
-# and the first step lets only the run that lands on @@HH@@:xx @@TZ@@ continue.
+# Refreshes your CodeClock charts once a day, shortly after @@HH@@:00 (@@TZ@@).
+# GitHub cron runs on UTC and often starts late, so two schedules cover summer and winter time.
+# A run does the work only if it is past @@HH@@:00 @@TZ@@ and today's refresh has not happened yet.
+# The other runs finish in seconds and do nothing, that is normal.
 on:
   schedule:
 @@CRONS@@
@@ -15,18 +16,19 @@ jobs:
   refresh:
     runs-on: ubuntu-latest
     steps:
-      - name: Only at @@HH@@:xx @@TZ@@
+      - uses: actions/checkout@v4
+
+      - name: Check if a refresh is due
         id: gate
         run: |
           hour=$(TZ=@@TZ@@ date +%H)
-          if [ "${{ github.event_name }}" = "schedule" ] && [ "$hour" != "@@HH@@" ]; then
+          today=$(TZ=@@TZ@@ date +%Y%m%d)
+          if [ "${{ github.event_name }}" = "schedule" ] && { [ "$((10#$hour))" -lt "$((10#@@HH@@))" ] || grep -q "&v=$today" README.md; }; then
+            echo "Nothing to do now (hour $hour, already refreshed or too early)"
             echo "run=false" >> "$GITHUB_OUTPUT"
           else
             echo "run=true" >> "$GITHUB_OUTPUT"
           fi
-
-      - uses: actions/checkout@v4
-        if: steps.gate.outputs.run == 'true'
 
       - name: Wake the API and warm the charts
         if: steps.gate.outputs.run == 'true'
