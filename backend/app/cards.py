@@ -132,10 +132,34 @@ def heatmap(s: dict, th: dict, weeks: int = 53) -> str:
         f'width="{W - 1}"', f'width="{width_needed - 1}"', 1)
 
 
+def badge(s: dict, days: int, th: dict) -> str:
+    """Flat badge like WakaTime's: CodeClock | 1,234 hrs. Same colours in light and dark mode."""
+    hrs = int(s["total_seconds"] // 3600)
+    left, right = "CodeClock", f"{hrs:,} hrs" if hrs else dur(s["total_seconds"])
+    lw, rw = 10 + 7 * len(left), 10 + 7 * len(right)  # ~7px per char at 11px Verdana
+    w = lw + rw
+    label = f"{left}: {right}" + ("" if days <= 0 else f" ({span(days)})")
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="20" role="img" aria-label="{escape(label)}">'
+        f'<title>{escape(label)}</title>'
+        f'<linearGradient id="g" x2="0" y2="100%"><stop offset="0" stop-color="#bbb" stop-opacity=".1"/>'
+        f'<stop offset="1" stop-opacity=".1"/></linearGradient>'
+        f'<clipPath id="r"><rect width="{w}" height="20" rx="3" fill="#fff"/></clipPath>'
+        f'<g clip-path="url(#r)"><rect width="{lw}" height="20" fill="#555"/>'
+        f'<rect x="{lw}" width="{rw}" height="20" fill="#007ec6"/><rect width="{w}" height="20" fill="url(#g)"/></g>'
+        f'<g fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="11">'
+        f'<text x="{lw / 2}" y="15" fill="#010101" fill-opacity=".3">{left}</text>'
+        f'<text x="{lw / 2}" y="14">{left}</text>'
+        f'<text x="{lw + rw / 2}" y="15" fill="#010101" fill-opacity=".3">{escape(right)}</text>'
+        f'<text x="{lw + rw / 2}" y="14">{escape(right)}</text></g></svg>'
+    )
+
+
 CARDS = {
     "languages": lambda s, days, th: languages(s, days, th),
     "dayparts": lambda s, days, th: dayparts(s, days, th),
     "weekdays": lambda s, days, th: weekdays(s, days, th),
     "summary": lambda s, days, th: summary(s, days, th),
     "heatmap": lambda s, days, th: heatmap(s, th),
+    "badge": lambda s, days, th: badge(s, days, th),
 }
