@@ -2,7 +2,7 @@
 
 No coding needed. Allow about 10 minutes per computer.
 
-- Dashboard: your Vercel link (vercel.com > the DevTime project > Visit). The app is titled CodeClock.
+- Dashboard (CodeClock): <https://codeclock.runs-on.dev/>, hosted on Vercel.
 - Server: `https://devtime-api-rxc1.onrender.com` (the setup tool already knows it).
 
 ## Before you start
@@ -37,7 +37,8 @@ The tool does three things:
 | --- | --- |
 | Time already recorded by WakaTime (all computers) | Dashboard > **Import** > paste the key from <https://wakatime.com/settings/api-key> > **Start import**. Do this once, not per computer. |
 | Claude Code token usage on a computer | Done by the setup tool. Only history still stored on that computer can be uploaded. |
-| Work that no tracker recorded | Cannot be recovered. |
+| Coding time missing from WakaTime, if you used Claude Code | In the `collector` folder, run `python3 backfill_claude.py --since YYYY-MM-DD --dry-run`. Remove `--dry-run` to send. This is the one step that needs a terminal. |
+| Other work that no tracker recorded | Cannot be recovered. |
 
 Importing again is safe. Nothing is counted twice. After an import, check that the dashboard shows your recent days. WakaTime may hand back an older export.
 
@@ -56,6 +57,12 @@ Importing again is safe. Nothing is counted twice. After an import, check that t
 | Mac: certificate error | In **Applications > Python**, double-click **Install Certificates.command**. |
 | Key still shows "never used" | Restart the editor. Check that the WakaTime plugin is installed. |
 | You moved or deleted the ZIP folder | Nothing to do. The hourly upload uses its own copy. |
+
+## Check the database (optional)
+
+1. Sign in at <https://console.neon.tech> and open the DevTime project.
+2. Open **SQL Editor**.
+3. Paste the contents of [db-check.sql](db-check.sql) and press **Run**. It only reads.
 
 ## Undo
 

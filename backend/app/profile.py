@@ -111,8 +111,7 @@ def public_stats(token: str, days: int = 0, tz: str = "UTC", db: Session = Depen
     from .main import compute_summary
     u = _user_by_token(db, token)
     s = cached_summary(db, u.id, clamp_days(days), tz)
-    s.pop("projects")  # project names may be private
-    return s
+    return {k: v for k, v in s.items() if k != "projects"}  # project names may be private
 
 
 def clamp_days(days: int) -> int:
