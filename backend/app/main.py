@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 import httpx
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, EmailStr
 from sqlalchemy import func, select
@@ -256,3 +256,50 @@ def compute_summary(db: Session, user_id, days: int, tz: str = "UTC"):
         "dayparts_count": n_dp,
         "ai": [{"model": m, "input": int(i or 0), "output": int(o or 0)} for m, i, o in ai],
     }
+
+
+# ---------- status bar (wakatime-compatible) ----------
+TODAY_SQL = text("""
+WITH h AS (
+  SELECT time, COALESCE(NULLIF(project, ''), 'unknown') AS project,
+         time - LAG(time) OVER (ORDER BY time) AS d
+  FROM heartbeats
+  WHERE user_id = :uid AND time >= :since
+)
+SELECT project, sum(LEAST(d, :timeout)) AS secs
+FROM h WHERE d IS NOT NULL
+GROUP BY project
+""")
+
+
+def _fmt(secs: float) -> str:
+    m = int(secs // 60)
+    h, m = divmod(m, 60)
+    return f"{h} hr{'s' if h != 1 else ''} {m} min{'s' if m != 1 else ''}" if h else f"{m} min{'s' if m != 1 else ''}"
+
+
+def _digital(secs: float) -> str:
+    m = int(secs // 60)
+    return f"{m // 60}:{m % 60:02d}"
+
+
+@app.get("/api/v1/users/current/status_bar/today")
+def status_bar_today(tz: str | None = None, timezone_header: str | None = Header(None, alias="TimeZone"),
+                     u=Depends(api_key_user), db: Session = Depends(get_db)):
+    """Today's time for editor and menu-bar status bars. Same shape as WakaTime, API-key auth."""
+    name = tz or timezone_header or "UTC"
+    try:
+        zone = ZoneInfo(name)
+    except Exception:
+        name, zone = "UTC", ZoneInfo("UTC")
+    start = datetime.now(zone).replace(hour=0, minute=0, second=0, microsecond=0)
+    rows = db.execute(TODAY_SQL, {"uid": u.id, "since": start.timestamp(), "timeout": TIMEOUT}).all()
+    projects = sorted(({"name": p, "total_seconds": float(s), "text": _fmt(float(s)), "digital": _digital(float(s))}
+                       for p, s in rows), key=lambda p: -p["total_seconds"])
+    total = sum(p["total_seconds"] for p in projects)
+    grand = {"total_seconds": total, "text": _fmt(total), "digital": _digital(total),
+             "hours": int(total // 3600), "minutes": int(total % 3600 // 60)}
+    return {"data": {"grand_total": grand,
+                     "categories": [{"name": "Coding", **grand}] if total else [],
+                     "projects": projects,
+                     "range": {"date": start.strftime("%Y-%m-%d"), "timezone": name}}}
