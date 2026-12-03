@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
+import httpx
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, EmailStr
@@ -118,14 +119,20 @@ def start_import(body: ImportIn, u=Depends(current_user), db: Session = Depends(
         models.ImportJob.user_id == u.id, models.ImportJob.status.in_(["pending", "running"])))
     if active:
         raise HTTPException(409, "import already running")
+    key = body.api_key.strip()
     try:
-        profile = importer.fetch_profile(body.api_key)
-    except Exception:
-        raise HTTPException(400, "wakatime rejected key")
+        profile = importer.fetch_profile(key)
+    except httpx.HTTPStatusError as e:
+        code = e.response.status_code
+        if code == 401:
+            raise HTTPException(400, "wakatime rejected key")
+        raise HTTPException(502, f"wakatime answered with error {code}")
+    except Exception as e:
+        raise HTTPException(502, f"could not reach wakatime: {type(e).__name__}")
     start = (profile.get("created_at") or "2012-01-01")[:10]
     job = models.ImportJob(user_id=u.id, status="pending", mode="dump", cursor=start, start_date=start,
                            end_date=datetime.now(timezone.utc).strftime("%Y-%m-%d"),
-                           wakatime_key_enc=importer.encrypt(body.api_key))
+                           wakatime_key_enc=importer.encrypt(key))
     db.add(job)
     db.commit()
     importer.start(job.id)

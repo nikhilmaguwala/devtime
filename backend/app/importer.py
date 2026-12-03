@@ -11,7 +11,7 @@ import tempfile
 import threading
 import time
 import traceback
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import httpx
 import ijson
@@ -78,10 +78,19 @@ def save(db, job: ImportJob, raw: list[dict]):
         job.imported += len(chunk)  # processed; insert rowcount is unreliable for multi-row upsert
 
 
+def is_recent(dump: dict) -> bool:
+    """An older export lacks the latest days, so only reuse one made in the last 24 hours."""
+    try:
+        made = datetime.fromisoformat(dump["created_at"].replace("Z", "+00:00"))
+        return datetime.now(timezone.utc) - made < timedelta(days=1)
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return False
+
+
 def run_dump(db, job: ImportJob, c: httpx.Client):
     if not job.dump_id:
         dumps = get(c, "/users/current/data_dumps")["data"]
-        done = [d for d in dumps if d.get("type") == "heartbeats" and d.get("download_url")]
+        done = [d for d in dumps if d.get("type") == "heartbeats" and d.get("download_url") and is_recent(d)]
         if done:
             job.dump_id = done[0]["id"]
         else:
