@@ -2,6 +2,8 @@
 
 Self-hosted WakaTime alternative: coding time + AI token usage, GitHub profile stats.
 
+**Setting up a computer?** Follow [docs/SETUP.md](docs/SETUP.md). No coding needed.
+
 ## Architecture
 
 - `backend/` FastAPI + SQLAlchemy + Neon Postgres.

@@ -5,7 +5,8 @@ Reads ~/.claude/projects/**/*.jsonl, dedupes streamed messages by message id
 (keeping the final usage), POSTs to {api_url}/ai-usage. Safe to re-run: server
 upserts by message id, and unchanged files are skipped via a local state file.
 
-Config: ~/.wakatime.cfg ([settings] api_url, api_key) or env DEVTIME_API_URL / DEVTIME_API_KEY.
+Config, first found wins: env DEVTIME_API_URL / DEVTIME_API_KEY, ~/.devtime/config.cfg,
+~/.wakatime.cfg ([settings] api_url, api_key).
 """
 import argparse
 import base64
@@ -24,7 +25,8 @@ BATCH = 500
 def load_config():
     url, key = os.getenv("DEVTIME_API_URL"), os.getenv("DEVTIME_API_KEY")
     cfg = configparser.ConfigParser()
-    cfg.read(Path.home() / ".wakatime.cfg")
+    own = Path.home() / ".devtime" / "config.cfg"
+    cfg.read(own if own.exists() else Path.home() / ".wakatime.cfg")
     s = cfg["settings"] if cfg.has_section("settings") else {}
     url = url or s.get("api_url")
     key = key or s.get("api_key")
